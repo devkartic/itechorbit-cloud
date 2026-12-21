@@ -123,3 +123,32 @@ sequenceDiagram
     Service-->>Caller: Text and public reference URLs or safe fallback
   end
 ```
+
+
+## Queued visitor reply
+
+```mermaid
+sequenceDiagram
+    participant Browser as Visitor widget
+    participant API as Widget API
+    participant Redis as Redis chat queue
+    participant Worker as AnswerVisitor
+    participant AI as Shared AI capacity
+    Browser->>API: POST chat (session, Origin, idempotency key)
+    API->>API: Authorize and admit bounded request
+    API->>Redis: Dispatch opaque request ID
+    API-->>Browser: 202 request_id and status
+    Redis->>Worker: Deliver job
+    Worker->>AI: Acquire serialized capacity and generate
+    loop While pending
+        Browser->>API: POST chat/status (same session and Origin)
+        API-->>Browser: 202 queued or processing
+    end
+    AI-->>Worker: Verified reply or terminal failure
+    Worker->>Worker: Persist encrypted result or failed state
+    Browser->>API: POST chat/status
+    API-->>Browser: 200 answer or 409 request_failed
+    Note over Browser,API: Transient network retries preserve the submission key
+```
+
+See [visitor queue behavior and limits](../visitor-chat-queue.md). This sequence describes queued widget replies; studio/private API requests remain synchronous.

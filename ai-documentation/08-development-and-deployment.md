@@ -84,3 +84,12 @@ Use [release tools](../../../scripts/deploy/README.md) and [production preparati
 4. The selected local cleanup policy retains only the current image pair. Older saved digests may no longer exist; rollback requires rebuilding earlier compatible source. Schema/financial recovery can require forward repair instead of old writers.
 
 `prepare-release.py --commit FULL_COMMIT` prepares an exact clean source release, not a production deployment. Production requires separate TLS/DNS/ingress, firewall/egress, secrets, image provenance, monitoring, load/restore/failure rehearsal and explicit approval. Shared [backup/recovery instructions](../../../docs/deployment/backup-recovery.md) remain authoritative for operational steps.
+
+
+## Visitor chat deployment and verification
+
+Follow the [visitor queue runbook](visitor-chat-queue.md) for the dedicated Redis worker, first-install migration, feature flag, timing constraints, and current limitations. The local release helper above remains a local tool; the December production patch used the existing VPS Compose project with saved rollback configuration and immutable image references. This does not turn the local helper into production automation.
+
+After changing widget code, run `npm run typecheck`, `npm run build`, and the `assistant-widget-references.spec.ts` browser regression on desktop/mobile. That spec simulates interrupted submission and polling and verifies idempotency-key reuse. Run the supported isolated MariaDB suite for queue/controller/job changes; never target the business schema. If a workspace test runner still references the former `applications/cloud-platform/app` directory, reconcile it with the current `applications/itechorbit-cloud/app` checkout before running it; do not bypass its isolated-schema safeguards.
+
+Verify the served widget hash, application/worker health, exact-origin browser policy, and two independent visitor sessions after rollout. Record whether answers are supported or fallback responses and distinguish queue acceptance from successful generation. Builds, a healthy container, or a two-session API test do not certify higher visitor capacity. Browser fetch failures and provider timeouts require separate investigation.

@@ -45,9 +45,13 @@ Source: [app/Jobs/](../app/app/Jobs/). Mail verification/reset notifications als
 
 Source: [routes/console.php](../app/routes/console.php). Lifecycle reconciliation includes renewal invoices, trial/claim/transfer expiry, notifications and outbox delivery dispatch. Scheduled `withoutOverlapping` guards coexist with SQL locks and unique records; scheduler frequency is not the same as each plan's six-hour sync interval.
 
+## Visitor reply queue
+
+With `AI_VISITOR_QUEUE_ENABLED=true`, widget chat admission creates an encrypted visitor request and dispatches `AnswerVisitor` explicitly to Redis's `chat` queue. Admission waits up to three seconds for its short cache lock; the dedicated worker serializes generation. Other visitors poll their own request using the same bearer session and exact Origin. API and studio completions remain synchronous. See the [visitor queue runbook](visitor-chat-queue.md) and [queued reply sequence](diagrams/sequence-diagrams.md#queued-visitor-reply).
+
 ## Reliability boundaries
 
-Index jobs have 210-second timeouts, a 240-second fenced lease and delayed retries. Default Redis/database queue `retry_after` is 300 seconds. The worker runs with a 240-second timeout and 250-second stop grace. Changing these independently can permit overlapping work.
+Index jobs have 210-second timeouts, a 240-second fenced lease and delayed retries. Default Redis/database queue `retry_after` is 300 seconds. The worker runs with a 240-second timeout and 250-second stop grace. Changing these independently can permit overlapping work. The dedicated visitor chat worker instead uses a 160-second timeout and 170-second stop grace; its Redis retry interval must remain longer than the worker timeout.
 
 Notification delivery is at least once: SMTP acceptance followed by a process crash can produce another send. Payment settlement and claim transitions enforce their own idempotency. Health checks establish process/dependency readiness, not answer quality or production certification.
 

@@ -2,6 +2,10 @@
 
 Verified: **17 November 2026**, against the current working tree, dependency locks, migrations, and read-only local schema metadata. This is the canonical application guide. It includes the existing uncommitted AI reference correction; it does not describe only the last Git commit.
 
+## Chatbot update — 22 December 2026
+
+The visitor queue and network recovery documentation was refreshed against commit `2df244b`. See the [visitor chat runbook](visitor-chat-queue.md) for deployment, retry behavior, production observations and unresolved capacity limits. Earlier schema counts and validation records below retain their original dates; they were not reverified by this update.
+
 ## Start here
 
 | Guide                                                               | Purpose                                                           |
@@ -15,6 +19,7 @@ Verified: **17 November 2026**, against the current working tree, dependency loc
 | [07 · Security and permissions](07-security-and-permissions.md)     | Authentication, action permissions and tenant isolation           |
 | [08 · Development and deployment](08-development-and-deployment.md) | Configuration, initialization, testing and safe operations        |
 | [09 · AI agent guidelines](09-ai-agent-guidelines.md)               | Rules for future Codex development sessions                       |
+| [Visitor chat queue](visitor-chat-queue.md) | Queue admission, browser recovery and CPU capacity limits |
 | [10 · Known issues](10-known-issues.md)                             | Verified limitations, deferred integrations and evidence gaps     |
 
 ## Diagrams

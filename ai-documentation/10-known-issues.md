@@ -24,3 +24,14 @@ Verified against source on 17 November 2026. “Unavailable” is intentional fa
 The previous application README described working AI/widget features as future phases. Earlier schema prose mixed planned tables such as `entitlement_sets`/`invoice_lines` with actual `period_entitlements`/`invoice_items`. Earlier plan examples and AI retention/text-budget descriptions were stale. Use this documentation and current source instead.
 
 Historical acceptance reports remain dated evidence, with their original scope and test totals. They do not establish that every current branch/environment has passed those checks. Local schema observation is metadata verification, not a production inventory or customer-data audit. Live production deployment status and external mail/payment/backup providers must be verified in their own approved environment.
+
+
+## Visitor chat follow-up — 22 December 2026
+
+Queue admission now waits briefly for contention and visitor jobs explicitly use Redis. Widget network recovery retries transient transport failures without changing the submission key. These changes are implemented and deployed; they do not resolve AI throughput limits.
+
+Production still serializes generation, and diagnostics have shown provider failures near the configured 90-second timeout. A two-session retest completed at approximately 86 and 195 seconds; the faster result was the standard unsupported-answer fallback. Higher concurrency, response speed and answer quality remain unqualified.
+
+A manual laptop/mobile report of “fetch failed” was not reproduced to a confirmed root cause. The homepage GET policy allowed the Cloud origin; a restrictive HEAD response was not evidence of the browser's effective page policy. The recovery patch passed four desktop/mobile tests with simulated network interruptions, and the deployed asset hash matched the local build. Actual device/browser failures still need the failed request, timing and browser Console/Network evidence.
+
+See the [visitor queue runbook](visitor-chat-queue.md) for exact limits, production observations and validation scope. Static analysis also remains failing (225 reported application errors during this work).

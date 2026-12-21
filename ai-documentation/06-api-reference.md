@@ -25,7 +25,7 @@ Send `Content-Type: application/json` and an `Idempotency-Key` header of 8–128
 }
 ```
 
-Only one user message is supported initially, up to 2,000 Unicode characters. `stream` may be omitted or false. System/assistant history, streaming, tools/functions, images/audio, temperature, provider selection and arbitrary extra parameters are rejected. Each request is answered independently; stored conversation/session history is not yet supplied to the model as dialogue context. Private API requests may test draft AI Assistants; public widget sessions require published state and verified origin. Use the internal AI Assistant ID here, and its separate `public_id` in embeds.
+Only one user message is supported initially, up to 2,000 Unicode characters. `stream` may be omitted or false. System/assistant history, streaming, tools/functions, images/audio, temperature, provider selection and arbitrary extra parameters are rejected. Each request is answered independently; private API requests do not supply prior dialogue. Widget requests can include up to three recent completed turns from the same session when the subscription enables conversation history. Private API requests may test draft AI Assistants; public widget sessions require published state and verified origin. Use the internal AI Assistant ID here, and its separate `public_id` in embeds.
 
 Successful responses follow the practical OpenAI shape:
 
@@ -112,3 +112,12 @@ For precise form payloads, inspect [FormRequests](../app/app/Http/Requests/), [w
 ## Implementation references
 
 [Host/middleware registration](../app/bootstrap/app.php), [API routes](../app/routes/api.php), [API-key middleware](../app/app/Http/Middleware/AuthenticateApiKey.php), [completion controller](../app/app/Http/Controllers/ChatCompletionController.php), [knowledge controller](../app/app/Http/Controllers/KnowledgeApiController.php), [widget controller](../app/app/Http/Controllers/WidgetController.php), [reservation/replay service](../app/app/AI/Rag/CompletionService.php).
+
+
+## Queued widget replies
+
+When `AI_VISITOR_QUEUE_ENABLED=true`, `POST /widget/v1/chat` returns HTTP 202 with `request_id` and a request status instead of an immediate answer. Submit `POST /widget/v1/chat/status` with `{"request_id":"ULID"}`, the same Bearer token, exact Origin and JSON content type. Pending replies return HTTP 202 (`queued` or `processing`); completed replies return HTTP 200 with `message`, `evidence` and `sources`. The completion response is identified by its answer fields; it does not need a `status: completed` field. Failed/expired requests return HTTP 409 `request_failed`. A session cannot poll another visitor's request.
+
+Admission can return HTTP 429 `queue_busy` for lock contention or `queue_full` for outstanding-request limits, and HTTP 503 `queue_unavailable` if dispatch fails. Reuse the same idempotency key when retrying a submission after a lost network response. Use a new key after a terminal failure. With the queue feature disabled, successful chat responses remain synchronous HTTP 200. Both `assistant_id` and the legacy `chatbot_id` session field are supported, with exactly one supplied.
+
+See [visitor chat operations and browser recovery](visitor-chat-queue.md) for limits, timeouts and verification evidence.
