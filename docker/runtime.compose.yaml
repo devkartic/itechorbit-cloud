@@ -1,0 +1,67 @@
+services:
+  runtime:
+    image: ${CLOUD_PHP_IMAGE:?required}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 256
+    stop_grace_period: 90s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    user: "33:33"
+    environment:
+      APP_NAME: iTechOrbit Cloud
+      APP_ENV: ${WORKSPACE_ENV:?required}
+      APP_DEBUG: "false"
+      CLOUD_BOOTSTRAP_ADMIN_PASSWORD: ${CLOUD_BOOTSTRAP_ADMIN_PASSWORD:-}
+      LOCAL_MFA_BYPASS_USER_IDS: ${LOCAL_MFA_BYPASS_USER_IDS:-}
+      APP_KEY_FILE: /run/secrets/app_key
+      APP_URL: ${CLOUD_APP_URL:?required}
+      CLOUD_HOST: ${CLOUD_HOST:?required}
+      API_HOST: ${API_HOST:?required}
+      API_URL: ${CLOUD_API_URL:?required}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: info
+      DB_CONNECTION: mariadb
+      DB_HOST: itoc-mariadb
+      DB_DATABASE: ${MARIADB_DATABASE:?required}
+      DB_USERNAME: ${MARIADB_USER:?required}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_PASSWORD_FILE: ${DB_PASSWORD_FILE-/run/secrets/mariadb_password}
+      REDIS_CLIENT: predis
+      REDIS_HOST: itoc-redis
+      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      SESSION_DRIVER: redis
+      SESSION_COOKIE: itoc_cloud_session
+      SESSION_DOMAIN: "null"
+      SESSION_SECURE_COOKIE: ${CLOUD_SECURE_COOKIE:?required}
+      SESSION_SAME_SITE: lax
+      SESSION_ENCRYPT: "true"
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
+      SITE_ASSISTANT_ENABLED: ${SITE_ASSISTANT_ENABLED:-${SITE_CHATBOT_ENABLED:-true}}
+      SITE_ASSISTANT_PUBLIC_ID: ${SITE_ASSISTANT_PUBLIC_ID:-${SITE_CHATBOT_PUBLIC_ID:-}}
+      CRAWLING_ENABLED: ${CRAWLING_ENABLED:-false}
+      MAIL_MAILER: ${MAIL_MAILER:?required}
+      MAIL_HOST: ${MAIL_HOST:?required}
+      MAIL_PORT: ${MAIL_PORT:?required}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SCHEME: ${MAIL_SCHEME:-}
+      MAIL_URL: ${MAIL_URL:-}
+      MAIL_EHLO_DOMAIN: ${MAIL_EHLO_DOMAIN:-}
+      MAIL_LOG_CHANNEL: ${MAIL_LOG_CHANNEL:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@itechorbit.com}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-iTechOrbit Cloud}
+      MAIL_CAPTURE_URL: ${MAIL_CAPTURE_URL:-}
+    secrets: [app_key, mariadb_password, redis_password]
+    volumes:
+      - storage:/var/www/html/storage
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+      - /var/www/html/bootstrap/cache:rw,noexec,nosuid,size=16m,uid=33,gid=33,mode=0700
+    networks: [data, mail-egress]

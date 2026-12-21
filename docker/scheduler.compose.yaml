@@ -1,0 +1,35 @@
+name: itoc-${WORKSPACE_ENV:?required}-cloud-scheduler
+services:
+  scheduler:
+    extends: {file: runtime.compose.yaml, service: runtime}
+    labels:
+      com.itechorbit.workspace: cloud
+      com.itechorbit.environment: ${WORKSPACE_ENV:?required}
+      com.itechorbit.stack: cloud-scheduler
+    command: [php, artisan, schedule:work]
+    mem_limit: ${SCHEDULER_MEMORY_LIMIT:?required}
+    cpus: "${SCHEDULER_CPUS:?required}"
+    healthcheck:
+      test: [CMD, php, artisan, cloud:scheduler-health]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+networks:
+  mail-egress:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-mail-egress
+  data:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-data
+volumes:
+  storage:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-storage
+secrets:
+  app_key:
+    file: ${SECRETS_DIRECTORY:?required}/app_key
+  mariadb_password:
+    file: ${SECRETS_DIRECTORY:?required}/mariadb_password
+  redis_password:
+    file: ${SECRETS_DIRECTORY:?required}/redis_password

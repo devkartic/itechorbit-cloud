@@ -1,0 +1,105 @@
+name: itoc-${WORKSPACE_ENV:?required}-cloud
+services:
+  php:
+    extends: {file: ai-runtime.compose.yaml, service: ai-runtime}
+    labels:
+      com.itechorbit.workspace: cloud
+      com.itechorbit.environment: ${WORKSPACE_ENV:?required}
+      com.itechorbit.stack: cloud
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: php-base
+      args:
+        PHP_BASE_IMAGE: ${PHP_BASE_IMAGE:?required}
+        COMPOSER_BASE_IMAGE: ${COMPOSER_BASE_IMAGE:?required}
+        NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:?required}
+        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:?required}
+    mem_limit: ${PHP_MEMORY_LIMIT:?required}
+    cpus: "${PHP_CPUS:?required}"
+    healthcheck:
+      test: [CMD, /bin/sh, /usr/local/bin/itoc-healthcheck]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      runtime:
+        aliases: [itoc-php]
+      data: {}
+      ai: {}
+  web:
+    image: ${CLOUD_WEB_IMAGE:?required}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 256
+    stop_grace_period: 90s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    labels:
+      com.itechorbit.workspace: cloud
+      com.itechorbit.environment: ${WORKSPACE_ENV:?required}
+      com.itechorbit.stack: cloud
+    user: "101:101"
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: web
+      args:
+        PHP_BASE_IMAGE: ${PHP_BASE_IMAGE:?required}
+        COMPOSER_BASE_IMAGE: ${COMPOSER_BASE_IMAGE:?required}
+        NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:?required}
+        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:?required}
+    entrypoint: [nginx, -g, "daemon off;"]
+    mem_limit: ${WEB_MEMORY_LIMIT:?required}
+    cpus: "${WEB_CPUS:?required}"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0700
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      php: {condition: service_healthy}
+    networks:
+      runtime: {}
+      edge:
+        aliases: [itoc-cloud-web]
+networks:
+  mail-egress:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-mail-egress
+  ai:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-ai
+  data:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-data
+  runtime:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-runtime
+  edge:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-edge
+volumes:
+  storage:
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-storage
+    labels:
+      com.itechorbit.workspace: cloud
+      com.itechorbit.environment: ${WORKSPACE_ENV:?required}
+      com.itechorbit.stack: cloud
+secrets:
+  qdrant_api_key:
+    file: ${SECRETS_DIRECTORY:?required}/qdrant_api_key
+  app_key:
+    file: ${SECRETS_DIRECTORY:?required}/app_key
+  mariadb_password:
+    file: ${SECRETS_DIRECTORY:?required}/mariadb_password
+  redis_password:
+    file: ${SECRETS_DIRECTORY:?required}/redis_password

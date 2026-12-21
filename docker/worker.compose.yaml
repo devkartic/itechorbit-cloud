@@ -1,0 +1,41 @@
+name: itoc-${WORKSPACE_ENV:?required}-cloud-worker
+services:
+  worker:
+    extends: {file: ai-runtime.compose.yaml, service: ai-runtime}
+    labels:
+      com.itechorbit.workspace: cloud
+      com.itechorbit.environment: ${WORKSPACE_ENV:?required}
+      com.itechorbit.stack: cloud-worker
+    command: [php, artisan, queue:work, redis, --sleep=3, --tries=3, --timeout=240, --max-time=3600]
+    stop_grace_period: 250s
+    mem_limit: ${WORKER_MEMORY_LIMIT:?required}
+    cpus: "${WORKER_CPUS:?required}"
+    healthcheck:
+      test: [CMD, php, artisan, cloud:dependencies]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+networks:
+  mail-egress:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-mail-egress
+  ai:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-ai
+  data:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-data
+volumes:
+  storage:
+    external: true
+    name: itoc-${WORKSPACE_ENV:?required}-cloud-storage
+secrets:
+  qdrant_api_key:
+    file: ${SECRETS_DIRECTORY:?required}/qdrant_api_key
+  app_key:
+    file: ${SECRETS_DIRECTORY:?required}/app_key
+  mariadb_password:
+    file: ${SECRETS_DIRECTORY:?required}/mariadb_password
+  redis_password:
+    file: ${SECRETS_DIRECTORY:?required}/redis_password

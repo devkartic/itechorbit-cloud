@@ -1,0 +1,17 @@
+services:
+  ai-runtime:
+    extends: {file: runtime.compose.yaml, service: runtime}
+    environment:
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_SCORE_THRESHOLD: ${AI_SCORE_THRESHOLD:-0.7}
+      AI_CHAT_TIMEOUT: ${AI_CHAT_TIMEOUT:-45}
+      AI_CHAT_KEEP_ALIVE_SECONDS: ${AI_CHAT_KEEP_ALIVE_SECONDS:-120}
+      OLLAMA_URL: http://itoc-ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-}
+      AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-0}
+      QDRANT_URL: http://itoc-qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-}
+      QDRANT_API_KEY_FILE: /run/secrets/qdrant_api_key
+    secrets: [qdrant_api_key]
+    networks: [data, ai]
