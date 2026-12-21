@@ -287,11 +287,27 @@ import appearance from './assistant.css?inline';
     update();
     try {
       if (!token || expires <= Date.now()) await session();
-      const result = await json(
+      let result = await json(
         'chat',
         { message: question },
         { Authorization: `Bearer ${token}`, 'Idempotency-Key': pending.id },
       );
+      const waitUntil = Date.now() + 420000;
+      while (result.request_id && result.status !== 'completed') {
+        if (Date.now() > waitUntil)
+          throw new WidgetError(
+            'The assistant is taking longer than expected. Please try again shortly.',
+            'request_in_progress_or_failed',
+          );
+        status.textContent =
+          result.status === 'processing' ? 'Preparing your answer…' : 'Waiting for an available assistant…';
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        result = await json(
+          'chat/status',
+          { request_id: result.request_id },
+          { Authorization: `Bearer ${token}` },
+        );
+      }
       pending = null;
       addMessage(result.message, false, result.sources);
     } catch (value) {
@@ -351,6 +367,8 @@ import appearance from './assistant.css?inline';
   });
   reset.addEventListener('click', () => {
     if (busy) return;
+    token = '';
+    expires = 0;
     transcript.replaceChildren();
     content.replaceChildren(welcome);
     pending = null;

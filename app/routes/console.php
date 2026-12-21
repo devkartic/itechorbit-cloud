@@ -12,6 +12,7 @@ use App\Models\Organization;
 use App\Models\Plan;
 use App\Models\PlatformRole;
 use App\Models\User;
+use App\Models\VisitorChatRequest;
 use App\Models\Website;
 use App\Models\WebsiteCleanupTask;
 use App\Services\Audit;
@@ -224,3 +225,8 @@ Artisan::command('cloud:retry-website-cleanup', function (): int {
     return 0;
 })->purpose('Retry durable, scoped cleanup of files and vectors after website deletion');
 Schedule::command('cloud:retry-website-cleanup')->everyMinute()->withoutOverlapping();
+
+// Temporary visitor payloads contain encrypted questions and answers; do not retain them as a second history store.
+Schedule::call(function (): void {
+    VisitorChatRequest::where('updated_at', '<', now()->subHour())->delete();
+})->hourly()->name('visitor-chat-retention')->withoutOverlapping();

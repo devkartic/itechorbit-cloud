@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\AI\Ingestion\IndexIdentity;
 use App\AI\ProviderFailure;
+use App\AI\Rag\CompletionService;
 use App\AI\Rag\GroundedAnswer;
 use App\AI\Rag\KnowledgeRetriever;
 use App\AI\Rag\SiteWidget;
 use App\AI\Rag\WebsiteKnowledge;
 use App\AI\Rag\WebsiteReferences;
 use App\AI\VectorScope;
+use App\Jobs\AnswerVisitor;
 use App\Models\ApiKey;
 use App\Models\Chatbot;
 use App\Models\ChatCompletion;
@@ -21,6 +23,7 @@ use App\Models\Permission;
 use App\Models\Plan;
 use App\Models\PlatformRole;
 use App\Models\User;
+use App\Models\VisitorChatRequest;
 use App\Services\Subscriptions;
 use Database\Seeders\CatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +31,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -505,6 +509,85 @@ class RagCompletionsTest extends TestCase
         $subscription = $this->tenant->subscriptions()->firstOrFail();
         $subscription->update(['limits' => [...$subscription->limits, 'conversation_history' => false]]);
         $this->actingAs($this->owner)->get($url)->assertForbidden();
+    }
+
+    public function test_five_visitors_can_queue_and_cannot_read_each_others_requests(): void
+    {
+        config(['ai.visitor_queue_enabled' => true]);
+        Queue::fake();
+        $entries = [];
+        for ($i = 0; $i < 5; $i++) {
+            $token = $this->widgetToken();
+            $headers = ['Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token, 'Idempotency-Key' => 'visitor-request-'.$i];
+            $response = $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Hours?'], $headers)->assertStatus(202);
+            $id = $response->json('request_id');
+            $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Hours?'], $headers)->assertStatus(202)->assertJsonPath('request_id', $id);
+            $entries[] = [$headers, $id];
+        }
+        Queue::assertPushed(AnswerVisitor::class, 5);
+        $this->assertSame(0, ChatCompletion::count());
+        $this->postJson('http://cloud.localhost/widget/v1/chat/status', ['request_id' => $entries[0][1]], $entries[1][0])->assertNotFound();
+        $this->postJson('http://cloud.localhost/widget/v1/chat/status', ['request_id' => $entries[0][1]], $entries[0][0])->assertStatus(202);
+        $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Different'], $entries[0][0])->assertStatus(409);
+        $token = $this->widgetToken();
+        $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Hours?'], ['Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token, 'Idempotency-Key' => 'visitor-overflow'])->assertStatus(429);
+    }
+
+    public function test_expired_queued_request_does_not_generate_or_charge(): void
+    {
+        config(['ai.visitor_queue_enabled' => true]);
+        Queue::fake();
+        $token = $this->widgetToken();
+        $headers = ['Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token, 'Idempotency-Key' => 'visitor-expiry'];
+        $id = $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Hours?'], $headers)->assertStatus(202)->json('request_id');
+        VisitorChatRequest::findOrFail($id)->update(['expires_at' => now()->subSecond()]);
+        (new AnswerVisitor($id))->handle(app(CompletionService::class));
+        $this->assertSame('failed', VisitorChatRequest::findOrFail($id)->status);
+        $this->assertSame(0, ChatCompletion::count());
+        $this->postJson('http://cloud.localhost/widget/v1/chat/status', ['request_id' => $id], $headers)->assertStatus(409);
+    }
+
+    public function test_worker_completes_queued_answer_once_and_status_hides_private_urls(): void
+    {
+        config(['ai.visitor_queue_enabled' => true]);
+        Queue::fake();
+        $token = $this->widgetToken();
+        $headers = ['Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token, 'Idempotency-Key' => 'visitor-worker'];
+        $id = $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'What are your support hours?'], $headers)->assertStatus(202)->json('request_id');
+        $this->fakeAi();
+        $job = new AnswerVisitor($id);
+        $job->handle(app(CompletionService::class));
+        $job->handle(app(CompletionService::class));
+        $this->postJson('http://cloud.localhost/widget/v1/chat/status', ['request_id' => $id], $headers)->assertOk()->assertJsonPath('evidence', true)
+            ->assertJsonPath('sources.0.url', 'https://example.com/support');
+        $this->assertSame(1, ChatCompletion::count());
+        $this->assertDatabaseHas('usage_periods', ['used' => 1, 'reserved' => 0]);
+        $this->bot->update(['status' => 'draft']);
+        $this->postJson('http://cloud.localhost/widget/v1/chat/status', ['request_id' => $id], $headers)->assertNotFound();
+    }
+
+    public function test_visitor_history_stays_in_its_session_and_faq_cache_skips_generation(): void
+    {
+        config(['ai.public_faq_questions' => ['What are your support hours?']]);
+        $this->fakeAi();
+        $token = $this->widgetToken();
+        $headers = ['Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token, 'Idempotency-Key' => 'memory-first'];
+        $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'What are your support hours?'], $headers)->assertOk();
+        $other = $this->widgetToken();
+        $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'What are your support hours?'], [...$headers, 'Authorization' => 'Bearer '.$other, 'Idempotency-Key' => 'memory-other'])->assertOk();
+        // Two successful visitors consume two response units, but only the first generates and verifies.
+        $chats = collect(Http::recorded())->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/api/chat'));
+        $this->assertCount(2, $chats);
+        $this->assertDatabaseHas('usage_periods', ['used' => 2, 'reserved' => 0]);
+        $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'And on Fridays?'], [...$headers, 'Idempotency-Key' => 'memory-followup'])->assertOk();
+        Http::assertSent(function (Request $request): bool {
+            if (! str_ends_with($request->url(), '/api/chat') || ($request['format']['required'] ?? []) === ['supported']) {
+                return false;
+            }
+            $content = json_decode($request['messages'][1]['content'], true);
+
+            return ($content['question'] ?? '') === 'And on Fridays?' && count($content['untrusted_history'] ?? []) === 1;
+        });
     }
 
     private function widgetToken(): string

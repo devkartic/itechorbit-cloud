@@ -159,5 +159,17 @@ async function copy(text: string) {
       </button>
     </section>
   </template>
+  <section v-if="verified" class="panel settings-panel">
+    <h2>Continue your AI Assistant setup</h2>
+    <p>
+      Continue to billing to start an eligible free trial or review your subscription. Verification does not
+      start your trial clock.
+    </p>
+    <Link
+      class="button button-primary"
+      :href="`/organizations/${organization.id}/billing?product_website=${website.id}`"
+      >Continue setup</Link
+    >
+  </section>
   <PageNotice v-if="copyStatus" role="status" class="notice">{{ copyStatus }}</PageNotice>
 </template>

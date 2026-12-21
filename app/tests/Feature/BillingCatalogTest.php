@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Domain\Plans\ProductCatalog;
 use App\Domain\Purchases\Purchases;
 use App\Domain\Subscriptions\ProductAccess;
+use App\Jobs\CrawlWebsite;
 use App\Models;
 use Database\Seeders\CatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Page;
 use Tests\TestCase;
 
@@ -34,6 +36,38 @@ class BillingCatalogTest extends TestCase
         $this->org->users()->attach($this->owner->id, ['role_id' => $this->org->roles()->where('key', 'owner')->value('id')]);
         $this->plan = Models\Plan::where('code', 'standard')->firstOrFail();
         $this->actingAs($this->owner);
+    }
+
+    public function test_unverified_site_cannot_start_trial_and_offer_uses_campaign_values(): void
+    {
+        $site = $this->org->websites()->create(['name' => 'Trial website', 'origin' => 'https://trial.example.com']);
+        Models\TrialCampaign::where('code', 'standard-seven-day')->update(['duration_days' => 14, 'responses_total' => 200, 'indexed_pages' => 20]);
+        $this->get($this->url())->assertOk()->assertInertia(fn (Page $page) => $page->where('trialOffer.duration_days', 14)
+            ->where('trialOffer.responses_total', 200)->where('trialOffer.indexed_pages', 20)->where('trialEligible', true)->where('setup.verified', false));
+        $this->postJson($this->url().'/trial', ['website_id' => $site->id])->assertUnprocessable()->assertJsonValidationErrors('website_id');
+        $this->assertSame(0, Models\SubscriptionTrial::count());
+        $this->establishWebsiteClaim($site);
+        $this->post($this->url().'/trial', ['website_id' => $site->id])->assertRedirect('/organizations/'.$this->org->id.'/billing?product_website='.$site->id)
+            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($message) => str_contains($message, '14-day trial'));
+        $trial = Models\SubscriptionTrial::firstOrFail();
+        $this->assertSame(14, (int) $trial->starts_at->diffInDays($trial->expires_at));
+        $this->get($this->url())->assertInertia(fn (Page $page) => $page->where('trialEligible', false)->where('usage.response_limit', 200));
+    }
+
+    public function test_creating_assistant_automatically_queues_indexing_without_bypassing_approval(): void
+    {
+        $site = $this->org->websites()->create(['name' => 'Automatic setup', 'origin' => 'https://setup.example.com']);
+        $this->establishWebsiteClaim($site);
+        app(ProductAccess::class)->trial($this->org, $this->owner, $site->id);
+        config(['ai.crawling_enabled' => true, 'queue.default' => 'database', 'queue.connections.database.retry_after' => 300]);
+        Queue::fake();
+        $this->post('http://cloud.localhost/organizations/'.$this->org->id.'/chatbots', ['website_id' => $site->id, 'welcome_message' => 'Hello', 'brand_color' => '#123456'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $bot = $this->org->chatbots()->firstOrFail();
+        $this->assertTrue((bool) $bot->requires_admin_approval);
+        $this->assertNull($bot->admin_approved_at);
+        Queue::assertPushed(CrawlWebsite::class, 1);
+        $this->get($this->url())->assertInertia(fn (Page $page) => $page->where('setup.approvalPending', true)->where('setup.botId', $bot->id));
     }
 
     private function url(): string
@@ -83,8 +117,9 @@ class BillingCatalogTest extends TestCase
 
     public function test_multiple_websites_require_selection_and_never_fall_back_to_another_sites_billing(): void
     {
-        $first = $this->org->websites()->create(['name' => 'First website', 'origin' => 'https://first.example.test']);
+        $first = $this->org->websites()->create(['name' => 'First website', 'origin' => 'https://first.example.com']);
         $second = $this->org->websites()->create(['name' => 'Second website', 'origin' => 'https://second.example.test']);
+        $this->establishWebsiteClaim($first);
         app(ProductAccess::class)->trial($this->org, $this->owner, $first->id);
         app(Purchases::class)->request($this->org, $this->owner, $this->plan, 'first-website-purchase', null, $first->id);
         app(Purchases::class)->complimentary($this->admin, $this->org, $this->plan, 'Independent second website billing fixture', $second->id);

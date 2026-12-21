@@ -2,6 +2,8 @@ services:
   ai-runtime:
     extends: {file: runtime.compose.yaml, service: runtime}
     environment:
+      AI_VISITOR_QUEUE_ENABLED: ${AI_VISITOR_QUEUE_ENABLED:-false}
+      AI_PUBLIC_FAQ_QUESTIONS: ${AI_PUBLIC_FAQ_QUESTIONS:-}
       AI_ENABLED: ${AI_ENABLED:-false}
       AI_SCORE_THRESHOLD: ${AI_SCORE_THRESHOLD:-0.7}
       AI_CHAT_TIMEOUT: ${AI_CHAT_TIMEOUT:-45}

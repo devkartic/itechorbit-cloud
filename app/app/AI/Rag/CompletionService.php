@@ -85,9 +85,21 @@ final readonly class CompletionService
             }
             $deadline = microtime(true) + 140;
             $retrievalStarted = microtime(true);
-            $knowledge = $this->retriever->retrieve($tenant, $chatbotId, $question);
+            $history = [];
+            if ($widgetSessionId !== null && $completion->history_enabled) {
+                $previous = ChatCompletion::where('organization_id', $tenant->id)->where('chatbot_id', $chatbotId)
+                    ->where('widget_session_id', $widgetSessionId)->where('status', 'completed')->where('history_enabled', true)
+                    ->where('created_at', '>=', now()->subMinutes(30))->orderByDesc('id')->limit(3)->get()->reverse();
+                foreach ($previous as $turn) {
+                    // Old assistant text is conversation context, never factual evidence.
+                    $history[] = ['question' => mb_substr($turn->question, 0, 350),
+                        'answer' => mb_substr($turn->response['choices'][0]['message']['content'] ?? '', 0, 450)];
+                }
+            }
+            $retrievalQuestion = $history === [] ? $question : implode("\n", array_column($history, 'question'))."\n".$question;
+            $knowledge = $this->retriever->retrieve($tenant, $chatbotId, $retrievalQuestion);
             app(InferenceContext::class)->timing('retrieval_ms', $retrievalStarted);
-            $answer = $this->answers->answer($question, $knowledge, $deadline);
+            $answer = $this->answers->answer($question, $knowledge, $deadline, $history);
             if (microtime(true) > $deadline) {
                 throw new CompletionError('generation_timeout', 'The answer did not complete in time.');
             }

@@ -3,6 +3,7 @@
 namespace App\Domain\Subscriptions;
 
 use App\Domain\Plans\ProductCatalog;
+use App\Domain\Websites\WebsiteClaims;
 use App\Models\Organization;
 use App\Models\OrganizationProduct;
 use App\Models\OutboxEvent;
@@ -64,7 +65,10 @@ final class ProductAccess
             $origin = $ownership->website?->origin;
             $usedBefore = $origin && DB::table('consumed_website_trials')->where('fingerprint', self::trialIdentity($org->id, $plan->product_id, $origin))->exists();
             if ($usedBefore || SubscriptionTrial::where('organization_product_id', $ownership->id)->exists() || $ownership->subscriptions()->whereNotNull('period_start')->exists()) {
-                throw ValidationException::withMessages(['trial' => 'This organization/product is not eligible for another trial.']);
+                throw ValidationException::withMessages(['trial' => 'This website has already used a trial or subscription. Choose a paid plan to continue.']);
+            }
+            if ($ownership->website && ! app(WebsiteClaims::class)->current($ownership->website)) {
+                throw ValidationException::withMessages(['website_id' => 'Verify website ownership before starting your trial. Your trial time will not start until then.']);
             }
             $version = $plan->versions()->latest('version')->firstOrFail();
             $period = $this->activate($org, $ownership, $version, 'trial', [...ProductCatalog::defaults($campaign->responses_total, $campaign->indexed_pages), 'api_access' => false], now()->addDays($campaign->duration_days));

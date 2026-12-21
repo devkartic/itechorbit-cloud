@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\AI\Rag\ChatbotReadiness;
 use App\Domain\Notifications\Events;
 use App\Domain\Plans\ProductCatalog;
 use App\Domain\Purchases\Purchases;
 use App\Domain\Subscriptions\ProductAccess;
+use App\Domain\Websites\WebsiteClaims;
 use App\Http\Requests\ReviewPaymentRequest;
 use App\Http\Requests\UpdatePlanRequest;
 use App\Models\Chatbot;
@@ -19,8 +21,10 @@ use App\Models\PurchaseRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlanChange;
 use App\Models\SubscriptionTrial;
+use App\Models\TrialCampaign;
 use App\Models\Website;
 use App\Services\Access;
+use App\Services\AssistantSetup;
 use App\Services\Audit;
 use App\Services\ProductWebsite;
 use Illuminate\Http\RedirectResponse;
@@ -65,6 +69,14 @@ class CommerceController extends Controller
         $trial = $org && $site ? SubscriptionTrial::where('organization_id', $org->id)
             ->whereIn('organization_product_id', $org->productsOwned()->where('website_id', $site->id)->select('id'))->first() : null;
 
+        $campaign = TrialCampaign::where('code', 'standard-seven-day')->where('is_active', true)
+            ->whereHas('plan', fn ($q) => $q->where('is_active', true))->first();
+        $bot = $org && $site ? $org->chatbots()->where('website_id', $site->id)->first() : null;
+        $verified = $site && app(WebsiteClaims::class)->current($site);
+        $usedTrial = $org && $site && $campaign && DB::table('consumed_website_trials')->where('fingerprint', ProductAccess::trialIdentity($org->id, $campaign->plan->product_id, $site->origin))->exists();
+        $hadCoverage = $org && $site && Subscription::where('organization_id', $org->id)->whereNotNull('period_start')
+            ->whereHas('ownership', fn ($q) => $q->where('website_id', $site->id))->exists();
+
         return Inertia::render('Commerce', [
             'organization' => $org?->only('id', 'name'),
             'website' => $site?->only('id', 'name', 'origin'),
@@ -72,6 +84,9 @@ class CommerceController extends Controller
             'canRegisterWebsite' => $org && app(Access::class)->organization($request->user(), $org, 'websites.create'),
             'plans' => $catalog->listing($org !== null),
             'purchases' => $purchases,
+            'openPurchase' => $org && $site ? PurchaseRequest::where('organization_id', $org->id)
+                ->whereHas('ownership', fn ($q) => $q->where('website_id', $site->id))
+                ->whereIn('state', ['pending_payment', 'pending_verification', 'under_review', 'information_required'])->latest()->first(['id', 'state']) : null,
             'subscription' => $current ? [...$current->only('id', 'billing_interval', 'paid_through', 'price_minor', 'currency', 'cancel_at_period_end', 'auto_renew', 'grace_ends_at', 'plan_id', 'plan_version_id', 'status', 'access_kind', 'period_start', 'period_end', 'limits'), 'plan_name' => $current->plan->name] : null,
             'pendingChatbotApprovals' => ! $org && Gate::allows('platform.subscriptions.manage') ? Chatbot::where('requires_admin_approval', true)->whereNull('admin_approved_at')->latest()->limit(50)->get(['id', 'name', 'organization_id']) : [],
             'pendingChange' => $current ? SubscriptionPlanChange::where('subscription_id', $current->id)->where('status', 'scheduled')->first() : null,
@@ -87,6 +102,17 @@ class CommerceController extends Controller
             'usage' => $usage?->only('used', 'reserved', 'response_limit'),
             'entitlementHistory' => $history,
             'trial' => $trial?->only('state', 'starts_at', 'expires_at'),
+            'trialOffer' => $campaign?->only('duration_days', 'responses_total', 'indexed_pages'),
+            'trialEligible' => (bool) ($org && $site && $campaign && ! $trial && ! $usedTrial && ! $hadCoverage),
+            'setup' => $org && $site ? [
+                'verified' => (bool) $verified,
+                'canVerify' => app(Access::class)->organization($request->user(), $org, 'websites.verify'),
+                'canCreate' => app(Access::class)->organization($request->user(), $org, 'chatbots.create', $site->id),
+                'canView' => app(Access::class)->organization($request->user(), $org, 'chatbots.view'),
+                'botId' => $bot?->id,
+                'approvalPending' => $bot && $bot->requires_admin_approval && ! $bot->admin_approved_at,
+                'readiness' => $bot ? app(ChatbotReadiness::class)->inspect($org, $bot, app(Access::class)->organization($request->user(), $org, 'knowledge.view')) : null,
+            ] : null,
             'canPurchase' => $org ? app(Access::class)->organization($request->user(), $org, 'subscriptions.manage') : false,
             'canManagePlans' => ! $org && Gate::allows('platform.plans.manage'),
             'canReview' => $canReview,
@@ -104,9 +130,14 @@ class CommerceController extends Controller
     {
         $org = OrganizationController::authorized($request, (string) $request->route('organization'), 'subscriptions');
         $data = $request->validate(['website_id' => 'required|ulid']);
-        $access->trial($org, $request->user(), $data['website_id']);
+        $trial = $access->trial($org, $request->user(), $data['website_id']);
+        $days = (int) $trial->starts_at->diffInDays($trial->expires_at);
+        $bot = $org->chatbots()->where('website_id', $data['website_id'])->first();
+        $next = $bot ? app(AssistantSetup::class)->queueKnowledge($org, $bot->id, $request->user())
+            : 'Create your AI Assistant next; website indexing will start automatically when requirements are met.';
 
-        return back()->with('status', 'Your seven-day trial is active.');
+        return redirect('/organizations/'.$org->id.'/billing?product_website='.$data['website_id'])
+            ->with('status', 'Your '.$days.'-day trial is active. '.$next);
     }
 
     public function purchase(Request $request, Purchases $purchases): RedirectResponse

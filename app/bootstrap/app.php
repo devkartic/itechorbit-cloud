@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 Route::options('/{path}', fn () => response()->noContent())->where('path', '.*');
                 Route::post('/sessions', [WidgetController::class, 'session']);
                 Route::post('/chat', [WidgetController::class, 'chat']);
+                Route::post('/chat/status', [WidgetController::class, 'status'])->withoutMiddleware('throttle:widget-public')->middleware('throttle:120,1');
             });
         },
     )

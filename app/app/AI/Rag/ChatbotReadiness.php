@@ -28,12 +28,14 @@ final readonly class ChatbotReadiness
             // Configuration readiness is deliberately separate from service health.
         }
         $active = $widget = false;
+        $servingNotice = null;
         try {
             $subscription = $this->subscriptions->forBot($tenant, $bot->id);
             app(ServingAllowance::class)->assertWithinLimit($tenant, $bot->id);
             $active = true;
             $widget = (bool) $subscription->limits['widget'];
-        } catch (ValidationException) {
+        } catch (ValidationException $error) {
+            $servingNotice = collect($error->errors())->flatten()->first();
         }
         $site = $tenant->websites()->whereKey($bot->website_id)->firstOrFail();
         $verified = (bool) app(WebsiteClaims::class)->current($site);
@@ -54,7 +56,7 @@ final readonly class ChatbotReadiness
         }
         $knowledge = ['total' => $total, 'ready' => $enabled->count() > 200 ? 0 : $ready];
 
-        return ['ai_configured' => $configured, 'subscription_active' => $active, 'widget_included' => $widget,
+        return ['ai_configured' => $configured, 'subscription_active' => $active, 'serving_notice' => $servingNotice, 'widget_included' => $widget,
             'website_verified' => $verified, 'knowledge' => $includeKnowledge ? $knowledge : null,
             'can_publish' => $configured && $active && $widget && $verified && $knowledge['ready'] > 0];
     }

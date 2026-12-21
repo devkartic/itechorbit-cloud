@@ -9,6 +9,7 @@ use App\Domain\Websites\WebsiteNames;
 use App\Models\Organization;
 use App\Models\WebsiteSync;
 use App\Rules\PublicWebsiteOrigin;
+use App\Services\AssistantSetup;
 use App\Services\Audit;
 use App\Services\ProductWebsite;
 use App\Services\Subscriptions;
@@ -102,7 +103,7 @@ class WorkspaceController extends Controller
             'welcome_message' => ['required', 'string', 'max:500'], 'brand_color' => ['required', 'regex:/^#[a-fA-F0-9]{6}$/D']]);
         // Tenant relation lookup guarantees a foreign website cannot be referenced.
         $website = $tenant->websites()->whereKey($data['website_id'])->firstOrFail();
-        DB::transaction(function () use ($tenant, $request, $data, $website): void {
+        $chatbot = DB::transaction(function () use ($tenant, $request, $data, $website) {
             Organization::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $subscription = $this->subscriptions->active($tenant, $website->id);
             if ($tenant->chatbots()->where('website_id', $website->id)->count() >= $subscription->limits['chatbots']) {
@@ -111,9 +112,13 @@ class WorkspaceController extends Controller
             $chatbot = $tenant->chatbots()->create([...$data, 'name' => mb_substr($website->name, 0, 87).' AI Assistant', 'website_id' => $website->id, 'public_id' => (string) Str::ulid(), 'status' => 'draft']);
             $chatbot->forceFill(['requires_admin_approval' => true])->save();
             Audit::record($request->user(), $tenant, 'chatbot.created', $chatbot->id);
+
+            return $chatbot;
         }, 3);
 
-        return back()->with('status', 'AI Assistant draft created. Open the studio to add knowledge, test answers and prepare publication.');
+        $next = app(AssistantSetup::class)->queueKnowledge($tenant, $chatbot->id, $request->user());
+
+        return redirect('/organizations/'.$tenant->id.'/chatbots/'.$chatbot->id)->with('status', 'AI Assistant draft created. Administrative approval is required before chat can be enabled. '.$next);
     }
 
     public function createKey(Request $request, string $organization): JsonResponse

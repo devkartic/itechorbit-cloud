@@ -25,6 +25,7 @@ const props = defineProps<{
   readiness: {
     ai_configured: boolean;
     subscription_active: boolean;
+    serving_notice?: string | null;
     widget_included: boolean;
     website_verified: boolean;
     knowledge: { total: number; ready: number } | null;
@@ -220,6 +221,18 @@ function setPublished(value: boolean) {
   </div>
   <PageNotice v-if="!readiness.ai_configured" class="notice notice--warning" role="status">
     AI is awaiting platform configuration. You can prepare your knowledge and appearance now.
+  </PageNotice>
+  <PageNotice
+    v-if="!readiness.subscription_active"
+    class="notice notice--warning service-notice"
+    role="alert"
+  >
+    <strong>Your AI chatbot service is unavailable.</strong>
+    <p>{{ readiness.serving_notice || 'An active AI Assistant subscription is required.' }}</p>
+    <Link v-if="permissions['subscriptions.view']" :href="`${base}/billing?product_website=${website.id}`"
+      >Review your subscription and billing</Link
+    >
+    <span v-else>Contact your organization owner to restore access.</span>
   </PageNotice>
   <WebsiteCoverageNotice
     :progress="syncProgress"

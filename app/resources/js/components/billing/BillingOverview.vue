@@ -53,13 +53,13 @@ const pendingPayment = computed(() =>
     <CreditCard :size="18" aria-hidden="true" />
     <div>
       <strong>{{
-        pendingPayment ? 'Your request needs attention' : 'Your request is awaiting review'
+        pendingPayment ? 'Payment action required' : 'Payment submitted — awaiting verification'
       }}</strong>
       <p>
         {{
           pendingPayment
             ? 'Open billing history to submit payment evidence or review the latest notes.'
-            : 'Cloud administration will review your request. Your current access stays in place until approval.'
+            : 'Your payment is awaiting verification. Please do not submit another purchase. Existing access continues only until its current expiry date.'
         }}
       </p>
     </div>
@@ -128,6 +128,14 @@ const pendingPayment = computed(() =>
       </p>
       <TrialCountdown v-if="trial && subscription.access_kind === 'trial'" :expires-at="trial.expires_at" />
       <div v-if="canManage" class="button-row billing-summary-actions">
+        <button
+          v-if="subscription.access_kind === 'trial'"
+          class="button button-primary"
+          :disabled="busy"
+          @click="emit('plans')"
+        >
+          Upgrade to a paid plan
+        </button>
         <button v-if="renewalAllowed" class="button button-primary" :disabled="busy" @click="emit('renew')">
           Renew coverage
         </button>

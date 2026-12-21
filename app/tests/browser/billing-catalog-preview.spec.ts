@@ -104,6 +104,9 @@ for (const theme of ['light', 'dark']) {
       entitlementHistory: [],
       subscription: null,
       trial: null,
+      trialEligible: true,
+      trialOffer: { duration_days: 7, responses_total: 100, indexed_pages: 10 },
+      setup: { verified: true, canVerify: true, canCreate: true, canView: true, botId: null, approvalPending: false, readiness: null },
       trialStats: null,
       canPurchase: true,
       canManagePlans: false,
@@ -114,7 +117,7 @@ for (const theme of ['light', 'dark']) {
     };
     let currentPage: Record<string, unknown>;
     const render = async (mode: string, component: string, extra: Record<string, unknown>) => {
-      const path = '/__catalog-preview/' + mode;
+      const path = '/__catalog-preview/' + mode + (component === 'Commerce' ? '?tab=plans' : '');
       currentPage = {
         component,
         props: { ...shared, ...extra },
@@ -213,7 +216,7 @@ for (const theme of ['light', 'dark']) {
       }
       const next = {
         ...currentPage,
-        url: '/organizations/preview-org/billing?product_website=website-b',
+        url: '/organizations/preview-org/billing?product_website=website-b&tab=plans',
         props: {
           ...shared,
           ...billing,
@@ -236,6 +239,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('option', { name: second.name, exact: true }).click();
     await expect(page).toHaveURL(/product_website=website-b/);
     await expect(page.getByRole('region', { name: 'Website billing context' })).toContainText(second.name);
+    page.once('dialog', (dialog) => dialog.accept());
     await page
       .locator('.plan-card')
       .first()

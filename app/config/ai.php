@@ -4,6 +4,9 @@ use App\Support\Secret;
 
 return [
     // Enabling this never pulls a model or creates a collection.
+    'visitor_queue_enabled' => (bool) env('AI_VISITOR_QUEUE_ENABLED', false),
+    'visitor_queue_limit' => (int) env('AI_VISITOR_QUEUE_LIMIT', 10),
+    'public_faq_questions' => array_values(array_filter(array_map('trim', explode('|', (string) env('AI_PUBLIC_FAQ_QUESTIONS', ''))))),
     'enabled' => (bool) env('AI_ENABLED', false),
     'crawling_enabled' => (bool) env('CRAWLING_ENABLED', false),
     'public_model' => 'itech-chatbot',

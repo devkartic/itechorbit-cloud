@@ -1,5 +1,17 @@
 name: itoc-${WORKSPACE_ENV:?required}-cloud-worker
 services:
+  chat-worker:
+    extends: {file: ai-runtime.compose.yaml, service: ai-runtime}
+    command: [php, artisan, queue:work, redis, --queue=chat, --sleep=1, --tries=100, --timeout=160, --max-time=3600]
+    stop_grace_period: 170s
+    mem_limit: ${WORKER_MEMORY_LIMIT:?required}
+    cpus: "${WORKER_CPUS:?required}"
+    healthcheck:
+      test: [CMD, php, artisan, cloud:dependencies]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
   worker:
     extends: {file: ai-runtime.compose.yaml, service: ai-runtime}
     labels:

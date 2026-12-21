@@ -3773,8 +3773,16 @@ form > .button-row {
 .page-alert--success > svg {
   color: #189569;
 }
-.page-notice {
+.page-notice,
+.page-notice:last-child {
   margin-bottom: 16px;
+}
+.service-notice > strong,
+.service-notice > a {
+  display: block;
+}
+.service-notice > p {
+  margin: 4px 0 8px;
 }
 .nav-directory-heading {
   display: flex;
@@ -3867,4 +3875,11 @@ form > .button-row {
 }
 .button:disabled {
   cursor: not-allowed;
+}
+
+.billing-setup-steps {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  padding-left: 24px;
 }

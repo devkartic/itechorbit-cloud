@@ -40,6 +40,7 @@ const props = defineProps<{
   websites: { id: string; name: string; origin: string }[];
   canRegisterWebsite: boolean;
   purchases: { data: Purchase[]; prev_page_url: string | null; next_page_url: string | null };
+  openPurchase?: { id: string; state: string } | null;
   indexedUsage?: number | null;
   usage: { used: number; reserved: number; response_limit: number } | null;
   entitlementHistory: {
@@ -67,6 +68,23 @@ const props = defineProps<{
   } | null;
   subscription: BillingSubscription | null;
   trial: { state: string; expires_at: string } | null;
+  trialOffer: { duration_days: number; responses_total: number; indexed_pages: number } | null;
+  trialEligible: boolean;
+  setup: {
+    verified: boolean;
+    canVerify: boolean;
+    canCreate: boolean;
+    canView: boolean;
+    botId: string | null;
+    approvalPending: boolean;
+    readiness: {
+      subscription_active: boolean;
+      ai_configured: boolean;
+      serving_notice?: string | null;
+      knowledge: { ready: number } | null;
+      can_publish: boolean;
+    } | null;
+  } | null;
   canPurchase: boolean;
   canManagePlans: boolean;
   canReview: boolean;
@@ -131,10 +149,14 @@ function historyUrl(href: string | null): string {
   if (props.organization) url.searchParams.set('tab', 'history');
   return url.pathname + url.search;
 }
-const openRequest = computed(() =>
-  props.purchases.data.find((item) =>
-    ['pending_payment', 'information_required', 'pending_verification', 'under_review'].includes(item.state),
-  ),
+const openRequest = computed(
+  () =>
+    props.openPurchase ||
+    props.purchases.data.find((item) =>
+      ['pending_payment', 'information_required', 'pending_verification', 'under_review'].includes(
+        item.state,
+      ),
+    ),
 );
 const shortReference = (value: string) => '#' + value.slice(-8).toUpperCase();
 async function showPayment(item: Purchase) {
@@ -162,6 +184,12 @@ function isCurrentPlan(plan: Plan): boolean {
     new Date(props.subscription.period_end).getTime() > Date.now()
   );
 }
+const coverageActive = computed(
+  () =>
+    !!props.subscription?.period_end &&
+    new Date(props.subscription.period_end).getTime() > Date.now() &&
+    ['active', 'trialing'].includes(props.subscription.status),
+);
 const hasContract = computed(
   () =>
     !!props.subscription?.period_end &&
@@ -180,6 +208,10 @@ const purchase = useForm({
   quote_token: '',
 });
 function buy(id: string) {
+  if (openRequest.value) {
+    void showTab('history');
+    return;
+  }
   purchase.quote_token = '';
   purchase.expected_total_minor = null;
   purchase.intent =
@@ -309,6 +341,10 @@ function confirmChange() {
   preview.value = null;
 }
 function renew() {
+  if (openRequest.value) {
+    void showTab('history');
+    return;
+  }
   if (!props.subscription || !window.confirm('Create an invoice for the next uncovered subscription period?'))
     return;
   purchase.plan_id = props.subscription.plan_id;
@@ -425,6 +461,73 @@ const money = formatMoney;
       >Register website</Link
     >
     <p v-else-if="!websites.length">Ask your organization administrator to register a website.</p>
+  </section>
+  <section
+    v-if="organization && website && setup"
+    class="panel settings-panel"
+    aria-label="AI Assistant setup"
+  >
+    <h2>Set up your AI Assistant</h2>
+    <p>{{ website.origin }} · Your website, knowledge and chatbot stay in place when you upgrade.</p>
+    <ol class="billing-setup-steps">
+      <li>Verify website ownership {{ setup.verified ? '— complete' : '' }}</li>
+      <li>
+        Activate a trial or paid plan
+        {{ coverageActive ? '— activated' : '' }}
+      </li>
+      <li>Create your AI Assistant {{ setup.botId ? '— complete' : '' }}</li>
+      <li>Index website pages {{ setup.readiness?.knowledge?.ready ? '— ready' : '' }}</li>
+      <li>Test your chatbot, then publish it on your website</li>
+    </ol>
+    <div class="button-row">
+      <Link
+        v-if="!setup.verified && setup.canVerify"
+        class="button button-primary"
+        :href="`/organizations/${organization.id}/websites/${website.id}/verification`"
+        >Verify website</Link
+      >
+      <button
+        v-else-if="
+          setup.verified && trialEligible && !trial && !subscription?.period_end && trialOffer && canPurchase
+        "
+        class="button button-primary"
+        :disabled="trialForm.processing"
+        @click="trialForm.post(`${base}/trial`)"
+      >
+        Start {{ trialOffer.duration_days }}-day free trial
+      </button>
+      <button
+        v-else-if="!coverageActive"
+        class="button button-primary"
+        @click="showTab(openRequest ? 'history' : 'plans')"
+      >
+        {{ openRequest ? 'View payment status' : 'Choose a plan or renew' }}
+      </button>
+      <Link
+        v-else-if="!setup.botId && setup.canCreate"
+        class="button button-primary"
+        :href="`/organizations/${organization.id}/manage/chatbots?product_website=${website.id}`"
+        >Create AI Assistant</Link
+      >
+      <Link
+        v-else-if="setup.botId && setup.canView"
+        class="button button-primary"
+        :href="`/organizations/${organization.id}/chatbots/${setup.botId}`"
+        >{{ setup.approvalPending ? 'View approval and setup status' : 'Continue in chatbot studio' }}</Link
+      >
+    </div>
+    <p v-if="setup.approvalPending" role="status">
+      Your AI Assistant is awaiting administrative approval. You can follow indexing progress in the studio;
+      chat and publication remain unavailable until approval. Contact your Cloud administrator if approval is
+      delayed.
+    </p>
+    <p v-else-if="setup.readiness?.serving_notice" role="status">{{ setup.readiness.serving_notice }}</p>
+    <p v-if="!setup.verified && !setup.canVerify">Ask your organization owner to verify the website.</p>
+    <p v-if="trial && subscription?.access_kind === 'trial'">
+      Your trial ends {{ new Date(trial.expires_at).toLocaleString() }}.
+      {{ Math.max(0, (usage?.response_limit || 0) - (usage?.used || 0) - (usage?.reserved || 0)) }} responses
+      remaining.
+    </p>
   </section>
   <div v-if="organization" class="billing-tabs" role="tablist" aria-label="Billing sections">
     <button
@@ -665,22 +768,33 @@ const money = formatMoney;
     :class="{ 'billing-tab-panel': organization, 'commerce-section-stack': !organization }"
   >
     <section
-      v-if="organization && website && canPurchase && !trial && !subscription"
+      v-if="
+        organization &&
+        website &&
+        canPurchase &&
+        trialEligible &&
+        !trial &&
+        !subscription?.period_end &&
+        trialOffer
+      "
       class="panel settings-panel"
     >
       <div class="section-title">
         <Sparkles :size="22" />
-        <h2>Try Standard for seven days</h2>
+        <h2>Try Standard for {{ trialOffer.duration_days }} days</h2>
       </div>
       <p>
-        100 total responses, 10 indexed pages, one website and one AI Assistant. Private API access is
-        disabled during trial. No payment is required.
+        {{ trialOffer.responses_total }} total responses, {{ trialOffer.indexed_pages }} indexed pages, one
+        website and one AI Assistant. Private API access is disabled during trial. No payment is required.
+      </p>
+      <p v-if="!setup?.verified">
+        Verify website ownership first. Your trial time starts only when you activate it.
       </p>
       <FormErrors :errors="trialForm.errors" />
       <div class="button-row">
         <button
           class="button button-primary"
-          :disabled="trialForm.processing"
+          :disabled="trialForm.processing || !setup?.verified"
           @click="trialForm.post(`${base}/trial`)"
         >
           Start my trial

@@ -116,6 +116,9 @@ for (const theme of ['light', 'dark']) {
         limits,
       },
       trial: null,
+      trialEligible: true,
+      trialOffer: { duration_days: 7, responses_total: 100, indexed_pages: 10 },
+      setup: { verified: true, canVerify: true, canCreate: true, canView: true, botId: null, approvalPending: false, readiness: null },
       canPurchase: true,
       canManagePlans: false,
       canReview: false,
@@ -435,6 +438,16 @@ for (const theme of ['light', 'dark']) {
     );
     await expect(page.getByRole('button', { name: 'Request monthly purchase', exact: true })).toHaveCount(0);
 
+    props = { ...customerProps, subscription: null, usage: null,
+      trialOffer: { duration_days: 14, responses_total: 200, indexed_pages: 20 },
+      setup: { verified: false, canVerify: true, canCreate: false, canView: true, botId: null, approvalPending: false, readiness: null } };
+    await page.goto('/preview');
+    await expect(page.getByRole('link', { name: 'Verify website', exact: true })).toBeVisible();
+    await page.screenshot({ path: '/tmp/trial-guided-setup.png', fullPage: true });
+    await page.getByRole('tab', { name: 'Plans', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Try Standard for 14 days', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start my trial', exact: true })).toBeDisabled();
+    await expect(page.getByText(/200 total responses, 20 indexed pages/)).toBeVisible();
     props = { ...customerProps, subscription: null, usage: null };
     await page.goto('/preview?tab=plans');
     await expect(page.getByRole('button', { name: 'Start my trial', exact: true })).toBeVisible();
