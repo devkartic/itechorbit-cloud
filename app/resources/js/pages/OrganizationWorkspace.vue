@@ -87,7 +87,7 @@ const subscriptionForm = useForm({});
 const operation = useForm({});
 const publishing = useForm({ published: false, support_url: '' });
 const widgetExample = (id: string) =>
-  `<script src="${location.origin}/widget/v1/assistant.js" data-assistant-id="${id}" defer><` + '/script>';
+  `<script src="${location.origin}/widget/v1/assistant.js?v=20261222" data-assistant-id="${id}" defer><` + '/script>';
 function publish(id: string, enabled: boolean) {
   publishing.published = enabled;
   publishing.patch(`${base.value}/chatbots/${id}/publishing`, { preserveScroll: true });

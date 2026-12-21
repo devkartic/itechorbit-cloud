@@ -533,6 +533,19 @@ class RagCompletionsTest extends TestCase
         $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Hours?'], ['Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token, 'Idempotency-Key' => 'visitor-overflow'])->assertStatus(429);
     }
 
+    public function test_visitor_chat_uses_redis_even_when_default_queue_is_synchronous(): void
+    {
+        config(['ai.visitor_queue_enabled' => true, 'queue.default' => 'sync']);
+        Queue::fake();
+        $token = $this->widgetToken();
+        $this->postJson('http://cloud.localhost/widget/v1/chat', ['message' => 'Hours?'], [
+            'Origin' => 'https://example.com', 'Authorization' => 'Bearer '.$token,
+            'Idempotency-Key' => 'visitor-async-connection',
+        ])->assertStatus(202);
+        Queue::assertPushed(AnswerVisitor::class, fn ($job) => $job->connection === 'redis' && $job->queue === 'chat');
+        $this->assertSame(0, ChatCompletion::count());
+    }
+
     public function test_expired_queued_request_does_not_generate_or_charge(): void
     {
         config(['ai.visitor_queue_enabled' => true]);

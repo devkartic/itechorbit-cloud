@@ -496,7 +496,7 @@ class ManagementController extends Controller
             }
         }
         if ($key === 'chatbots') {
-            $details[] = ['label' => 'Widget embed', 'value' => '<script src="'.config('app.url').'/widget/v1/assistant.js" data-assistant-id="'.$record->getAttribute('public_id').'" defer></script>'];
+            $details[] = ['label' => 'Widget embed', 'value' => '<script src="'.config('app.url').'/widget/v1/assistant.js?v=20261222" data-assistant-id="'.$record->getAttribute('public_id').'" defer></script>'];
         }
 
         return Inertia::render('management/Show', ['attachments' => $attachments, 'title' => Resources::get($key)['title'].' · details', 'organization' => $org?->only('id', 'name'), 'base' => $base, 'details' => $details, 'actions' => array_values(array_filter($row['actions'], fn ($action) => in_array($action['label'], ['View', 'Edit', 'Submit payment', 'Review payment', 'Knowledge', 'Manage permissions', 'Open studio'], true))), 'recordActions' => $this->recordActions($request, $key, $org, $record, $base)]);

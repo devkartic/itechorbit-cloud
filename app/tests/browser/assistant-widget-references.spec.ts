@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 for (const theme of ['light', 'dark']) {
-  test(`public widget uses original page references in ${theme}`, async ({ page }, info) => {
+  test(`public widget recovers interrupted requests and uses original page references in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(() => {
       const attach = Element.prototype.attachShadow;
       Element.prototype.attachShadow = function (options) {
@@ -18,6 +18,9 @@ for (const theme of ['light', 'dark']) {
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, X-Widget-Session, Authorization, Idempotency-Key',
     };
+    let submissions = 0;
+    let polls = 0;
+    const requestKeys: string[] = [];
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === 'OPTIONS') {
@@ -43,6 +46,14 @@ for (const theme of ['light', 'dark']) {
           }),
         });
       } else if (url.pathname === '/widget/v1/chat') {
+        submissions++;
+        requestKeys.push(route.request().headers()['idempotency-key']);
+        if (submissions === 1) return route.abort('failed');
+        await route.fulfill({ status: 202, headers, contentType: 'application/json',
+          body: JSON.stringify({ request_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', status: 'queued' }) });
+      } else if (url.pathname === '/widget/v1/chat/status') {
+        polls++;
+        if (polls === 1) return route.abort('failed');
         await route.fulfill({
           headers,
           contentType: 'application/json',
@@ -103,6 +114,7 @@ for (const theme of ['light', 'dark']) {
               '.io-transcript',
             )?.textContent,
         ),
+        { timeout: 15000 },
       )
       .toContain('You can email us at help@example.test.');
     const result = await page.evaluate(() => {
@@ -117,6 +129,10 @@ for (const theme of ['light', 'dark']) {
         references: root.querySelector('.io-sources')?.textContent,
       };
     });
+    expect(submissions).toBe(2);
+    expect(polls).toBe(2);
+    expect(requestKeys[0]).toBeTruthy();
+    expect(requestKeys[1]).toBe(requestKeys[0]);
     expect(result.theme).toBe(theme);
     expect(result.links).toEqual([
       { href: 'https://example.test/contact', target: '_blank', rel: 'noopener noreferrer' },

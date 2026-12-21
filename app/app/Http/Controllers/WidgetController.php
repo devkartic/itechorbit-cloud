@@ -15,6 +15,7 @@ use App\Models\KnowledgeSource;
 use App\Models\Organization;
 use App\Models\VisitorChatRequest;
 use App\Models\WidgetSession;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -74,8 +75,10 @@ class WidgetController extends Controller
                     throw new CompletionError('invalid_request', 'A valid request key is required.', 422);
                 }
                 $lock = Cache::lock('visitor-chat-admission', 5);
-                if (! $lock->get()) {
-                    throw new CompletionError('generation_busy', 'Please retry shortly.', 429);
+                try {
+                    $lock->block(3);
+                } catch (LockTimeoutException) {
+                    throw new CompletionError('queue_busy', 'Please try again in a moment.', 429);
                 }
                 try {
                     $entry = VisitorChatRequest::where('widget_session_id', $session->id)->where('request_key', $key)->first();
@@ -93,7 +96,7 @@ class WidgetController extends Controller
                             'widget_session_id' => $session->id, 'request_key' => $key, 'question' => $data['message'],
                             'expires_at' => now()->addSeconds(240)]);
                         try {
-                            AnswerVisitor::dispatch($entry->id);
+                            AnswerVisitor::dispatch($entry->id)->onConnection('redis');
                         } catch (\Throwable) {
                             $entry->update(['status' => 'failed']);
                             throw new CompletionError('queue_unavailable', 'Please retry later.', 503);

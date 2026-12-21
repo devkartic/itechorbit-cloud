@@ -143,7 +143,7 @@ watch(
           </article>
         </div>
       </div>
-      <p v-if="busy" class="io-status io-typing" role="status"><i></i><i></i><i></i><span>Replying…</span></p>
+      <p v-if="busy" class="io-status io-typing" role="status"><i></i><i></i><i></i><span>Typing…</span></p>
       <p v-if="error" class="io-error" role="alert">{{ error }}</p>
       <p v-if="!enabled && notice" class="io-status" role="status">{{ notice }}</p>
       <form class="io-composer" @submit.prevent="send">

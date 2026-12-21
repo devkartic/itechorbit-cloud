@@ -190,23 +190,44 @@ import appearance from './assistant.css?inline';
   };
   update();
   const json = async (path: string, body: object, headers: Record<string, string> = {}) => {
-    const response = await fetch(`${endpoint}/widget/v1/${path}`, {
-      method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(170000),
-    });
-    const result = await response.json();
-    if (!response.ok)
-      throw new WidgetError(
-        typeof result.error?.message === 'string'
-          ? result.error.message
-          : 'The assistant is temporarily unavailable. Please try again later.',
-        result.error?.code,
-      );
-    return result;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const response = await fetch(`${endpoint}/widget/v1/${path}`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(170000),
+        });
+        if ([502, 503, 504].includes(response.status)) {
+          throw new WidgetError('Connection interrupted.', 'connection_interrupted');
+        }
+        const result = await response.json();
+        if (!response.ok)
+          throw new WidgetError(
+            typeof result.error?.message === 'string'
+              ? result.error.message
+              : 'The assistant is temporarily unavailable. Please try again later.',
+            result.error?.code,
+          );
+        return result;
+      } catch (value) {
+        const interrupted =
+          value instanceof TypeError ||
+          (value instanceof DOMException && ['TimeoutError', 'AbortError'].includes(value.name)) ||
+          (value instanceof WidgetError && value.code === 'connection_interrupted');
+        if (!interrupted) throw value;
+        if (attempt === 2)
+          throw new WidgetError(
+            'Your connection was interrupted. Please check your internet connection and try again.',
+            'connection_interrupted',
+          );
+        // Chat retries reuse the same idempotency key, so a lost response cannot create another answer.
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+      }
+    }
   };
+
   async function session() {
     const result = await json('sessions', { assistant_id: assistant });
     token = result.token;
@@ -277,7 +298,7 @@ import appearance from './assistant.css?inline';
     if (!question || busy) return;
     busy = true;
     error.hidden = true;
-    status.textContent = 'Replying…';
+    status.textContent = 'Typing…';
     status.hidden = false;
     if (pending?.question !== question) {
       pending = { question, id: requestId() };
@@ -299,8 +320,7 @@ import appearance from './assistant.css?inline';
             'The assistant is taking longer than expected. Please try again shortly.',
             'request_in_progress_or_failed',
           );
-        status.textContent =
-          result.status === 'processing' ? 'Preparing your answer…' : 'Waiting for an available assistant…';
+        status.textContent = 'Typing…';
         await new Promise((resolve) => setTimeout(resolve, 3000));
         result = await json(
           'chat/status',
@@ -308,10 +328,16 @@ import appearance from './assistant.css?inline';
           { Authorization: `Bearer ${token}` },
         );
       }
+      if (typeof result?.message !== 'string')
+        throw new WidgetError('Your reply could not be loaded. Please try again.', 'connection_interrupted');
       pending = null;
       addMessage(result.message, false, result.sources);
     } catch (value) {
-      if (value instanceof WidgetError && value.code !== 'request_in_progress_or_failed') pending = null;
+      if (
+        value instanceof WidgetError &&
+        !['request_in_progress_or_failed', 'connection_interrupted'].includes(value.code || '')
+      )
+        pending = null;
       error.textContent =
         value instanceof Error ? value.message : 'The assistant is unavailable. Please contact support.';
       error.hidden = false;
@@ -342,7 +368,7 @@ import appearance from './assistant.css?inline';
     input.focus();
     if (!token && !busy) {
       busy = true;
-      status.textContent = 'Connecting…';
+      status.textContent = 'Starting your conversation…';
       status.hidden = false;
       update();
       try {

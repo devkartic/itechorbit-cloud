@@ -222,7 +222,7 @@ onBeforeUnmount(() => {
           </article>
         </div>
       </div>
-      <p v-if="busy" class="io-status io-typing" role="status"><i></i><i></i><i></i><span>Replying…</span></p>
+      <p v-if="busy" class="io-status io-typing" role="status"><i></i><i></i><i></i><span>Typing…</span></p>
       <p v-if="error" class="io-error" role="alert">{{ error }}</p>
       <form class="io-composer" @submit.prevent="send">
         <div class="io-input-wrap">

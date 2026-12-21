@@ -32,7 +32,7 @@ class ChatbotStudioController extends Controller
             'readiness' => $readiness->inspect($org, $bot, $permissions['knowledge.view']),
             'crawlingEnabled' => (bool) config('ai.crawling_enabled'),
             'permissions' => $permissions, 'canPreview' => $preview->allows($request->user(), $org),
-            'embedCode' => '<script src="'.rtrim((string) config('app.url'), '/').'/widget/v1/assistant.js" data-assistant-id="'.$bot->public_id.'" defer></script>',
+            'embedCode' => '<script src="'.rtrim((string) config('app.url'), '/').'/widget/v1/assistant.js?v=20261222" data-assistant-id="'.$bot->public_id.'" defer></script>',
         ]);
     }
 

@@ -9,6 +9,7 @@ use App\Models\VisitorChatRequest;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class AnswerVisitor implements ShouldQueue
 {
@@ -20,6 +21,7 @@ class AnswerVisitor implements ShouldQueue
 
     public function __construct(public string $requestId)
     {
+        $this->onConnection('redis');
         $this->onQueue('chat');
     }
 
@@ -50,9 +52,11 @@ class AnswerVisitor implements ShouldQueue
                 $request->update(['status' => 'queued', 'expires_at' => $request->created_at->copy()->addSeconds(240)]);
                 $this->release(3);
             } else {
+                Log::warning('Visitor answer failed', ['request_id' => $request->id, 'code' => $error->errorCode]);
                 $request->update(['status' => 'failed']);
             }
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
+            Log::warning('Visitor answer failed', ['request_id' => $request->id, 'code' => 'worker_exception', 'exception_type' => $error::class]);
             $request->update(['status' => 'failed']);
         } finally {
             $lock->release();

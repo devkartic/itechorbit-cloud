@@ -12,7 +12,7 @@
 <body>
     @inertia
     @if($siteAssistantPublicId && !auth()->check())
-        <script src="{{ rtrim(config('app.url'), '/') }}/widget/v1/assistant.js" data-assistant-id="{{ $siteAssistantPublicId }}" defer></script>
+        <script src="{{ rtrim(config('app.url'), '/') }}/widget/v1/assistant.js?v=20261222" data-assistant-id="{{ $siteAssistantPublicId }}" defer></script>
     @endif
 </body>
 </html>
