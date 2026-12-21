@@ -70,7 +70,7 @@ Completed 17 November 2026:
 Other updated navigation, specialist, operational or historical-context documents:
 
 - [README.md](../../../README.md)
-- [applications/cloud-platform/app/README.md](../app/README.md)
+- [applications/itechorbit-cloud/app/README.md](../app/README.md)
 - [docs/README.md](../../../docs/README.md)
 - [docs/ai-chatbot.md](../../../docs/ai-chatbot.md)
 - [docs/ai-local-setup.md](../../../docs/ai-local-setup.md)

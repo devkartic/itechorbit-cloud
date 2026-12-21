@@ -47,7 +47,7 @@ bash scripts/maintenance/check-application.sh
 
 The application check covers dependency validation, Pint, PHPStan, isolated MariaDB tests, TypeScript, formatting and builds. The supported test runner creates a fresh random schema/account, refuses the business database and locks the account afterward. Never run a generic database-mutating test against the development business schema.
 
-From `applications/cloud-platform/app`:
+From `applications/itechorbit-cloud/app`:
 
 ```sh
 composer test

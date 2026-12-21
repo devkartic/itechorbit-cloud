@@ -1,6 +1,6 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "itechorbit/cloud-platform",
+    "name": "itechorbit/itechorbit-cloud",
     "type": "project",
     "description": "iTechOrbit Cloud SaaS platform",
     "keywords": [
