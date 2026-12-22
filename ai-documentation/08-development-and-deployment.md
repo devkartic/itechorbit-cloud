@@ -93,3 +93,14 @@ Follow the [visitor queue runbook](visitor-chat-queue.md) for the dedicated Redi
 After changing widget code, run `npm run typecheck`, `npm run build`, and the `assistant-widget-references.spec.ts` browser regression on desktop/mobile. That spec simulates interrupted submission and polling and verifies idempotency-key reuse. Run the supported isolated MariaDB suite for queue/controller/job changes; never target the business schema. If a workspace test runner still references the former `applications/cloud-platform/app` directory, reconcile it with the current `applications/itechorbit-cloud/app` checkout before running it; do not bypass its isolated-schema safeguards.
 
 Verify the served widget hash, application/worker health, exact-origin browser policy, and two independent visitor sessions after rollout. Record whether answers are supported or fallback responses and distinguish queue acceptance from successful generation. Builds, a healthy container, or a two-session API test do not certify higher visitor capacity. Browser fetch failures and provider timeouts require separate investigation.
+
+
+## Reliability maintenance (23 December 2026)
+
+`cloud:prune-visitor-requests` performs the existing hourly retention policy in 500-row batches using a fixed one-hour `updated_at` cutoff, rechecked at deletion. Migration `2026_12_23_000001_index_visitor_request_retention` adds `(updated_at, id)`. Review index creation against production table size before the normal deployment migration step; no production migration was run by this review.
+
+API activity timestamps are approximate to one minute to reduce row writes. Rate-limit admission uses incremented counts; Redis concurrency verification covered isolated temporary counters, not end-to-end production load. API error structures and limits remain unchanged.
+
+CSP starts in `Content-Security-Policy-Report-Only`. Violations appear in browser diagnostics; there is no remote report collector. Qualify dashboard, public widget, development HMR, and external integrations before enforcing it. Existing response security headers remain active.
+
+See [review and verification](production-readiness-review.md) for test evidence and deliberately unmodified contracts.

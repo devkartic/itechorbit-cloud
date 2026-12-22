@@ -18,6 +18,7 @@ final readonly class GroundedAnswer
      * Company-voice replies cite authorized website passages. A separate groundedness check
      * must accept every sentence before publication; SQL evidence is revalidated by the caller.
      *
+     * @param  list<array{question: string, answer: string}>  $history
      * @return array{content: string, evidence: bool, sources: list<array{source_id: string, chunk_id: string, title: string, url: string, visibility: string}>, identities: list<array{chunk_id: string, source_id: string, revision_id: string}>}
      */
     public function answer(string $question, RetrievedEvidence $knowledge, ?float $deadline = null, array $history = []): array
@@ -35,6 +36,10 @@ final readonly class GroundedAnswer
         return $this->generate($question, $knowledge, $deadline, $history);
     }
 
+    /**
+     * @param  list<array{question: string, answer: string}>  $history
+     * @return array{content: string, evidence: bool, sources: list<array{source_id: string, chunk_id: string, title: string, url: string, visibility: string}>, identities: list<array{chunk_id: string, source_id: string, revision_id: string}>}
+     */
     private function generate(string $question, RetrievedEvidence $knowledge, ?float $deadline, array $history): array
     {
         app(InferenceContext::class)->outcome('invalid_reply');

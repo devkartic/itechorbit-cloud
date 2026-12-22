@@ -350,11 +350,37 @@ class SaasFoundationTest extends TestCase
         $token = 'itoc_'.str_repeat('b', 64);
         $key = $this->tenant->apiKeys()->create(['name' => 'Rate test', 'token_hash' => hash('sha256', $token),
             'scopes' => ['usage:read'], 'expires_at' => now()->addDay()]);
-        for ($index = 0; $index < 60; $index++) {
+        for ($index = 0; $index < 59; $index++) {
             RateLimiter::hit('api-key:'.$key->id, 60);
         }
+        $this->withToken($token)->getJson('http://api.localhost/v1/usage')->assertOk();
         $this->withToken($token)->getJson('http://api.localhost/v1/usage')->assertStatus(429)
             ->assertJsonPath('error.code', 'rate_limit_exceeded')->assertHeader('Retry-After');
+    }
+
+    public function test_api_activity_timestamp_is_coalesced_and_eventually_refreshed(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $this->activate();
+        $this->verifiedApiSite();
+        $token = 'itoc_'.str_repeat('e', 64);
+        $previous = now()->subSeconds(30);
+        $key = $this->tenant->apiKeys()->create(['name' => 'Activity test', 'token_hash' => hash('sha256', $token),
+            'scopes' => ['usage:read'], 'expires_at' => now()->addDay(), 'last_used_at' => $previous]);
+
+        $this->withToken($token)->getJson('http://api.localhost/v1/usage')->assertOk();
+        $this->assertTrue($key->fresh()->last_used_at->equalTo($previous));
+        $this->travel(31)->seconds();
+        $this->withToken($token)->getJson('http://api.localhost/v1/usage')->assertOk();
+        $this->assertTrue($key->fresh()->last_used_at->equalTo(now()));
+    }
+
+    public function test_login_has_report_only_content_security_policy(): void
+    {
+        $response = $this->get('http://cloud.localhost/login');
+        $response->assertOk()->assertHeader('Content-Security-Policy-Report-Only');
+        $this->assertStringContainsString("object-src 'none'", $response->headers->get('Content-Security-Policy-Report-Only'));
+        $this->assertFalse($response->headers->has('Content-Security-Policy'));
     }
 
     public function test_owner_offboarding_revokes_tenant_access_and_integration_keys(): void

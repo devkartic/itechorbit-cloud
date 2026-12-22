@@ -5,6 +5,19 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property string $id
+ * @property string $organization_id
+ * @property string $chatbot_id
+ * @property string $title
+ * @property string $kind
+ * @property string $body
+ * @property string $content_hash
+ * @property bool $enabled
+ * @property string|null $active_revision_id
+ * @property string|null $canonical_url
+ * @property int $indexed_units
+ */
 class KnowledgeSource extends Model
 {
     use HasUlids;

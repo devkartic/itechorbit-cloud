@@ -6,7 +6,18 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
-/** @property CarbonImmutable|null $lease_expires_at */
+/**
+ * @property string $id
+ * @property string $organization_id
+ * @property string $chatbot_id
+ * @property string $source_id
+ * @property string $title
+ * @property string $content_hash
+ * @property string $fingerprint
+ * @property string $status
+ * @property string|null $lease_token
+ * @property CarbonImmutable|null $lease_expires_at
+ */
 class KnowledgeRevision extends Model
 {
     use HasUlids;

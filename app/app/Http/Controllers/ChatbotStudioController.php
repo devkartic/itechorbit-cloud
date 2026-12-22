@@ -20,7 +20,7 @@ class ChatbotStudioController extends Controller
         $org = OrganizationController::authorized($request, (string) $request->route('organization'));
         $access = app(Access::class);
         abort_unless($access->organization($request->user(), $org, 'chatbots.view'), 403);
-        $bot = $org->chatbots()->findOrFail($request->route('chatbot'));
+        $bot = $org->chatbots()->whereKey((string) $request->route('chatbot'))->firstOrFail();
         $permissions = collect(['chatbots.update', 'chatbots.publish', 'knowledge.view', 'knowledge.sync', 'websites.view', 'websites.update', 'subscriptions.view', 'conversations.view'])
             ->mapWithKeys(fn (string $code): array => [$code => $access->organization($request->user(), $org, $code)])->all();
 
@@ -40,7 +40,7 @@ class ChatbotStudioController extends Controller
     {
         $org = OrganizationController::authorized($request, (string) $request->route('organization'));
         abort_unless($preview->allows($request->user(), $org), 403);
-        $bot = $org->chatbots()->findOrFail($request->route('chatbot'));
+        $bot = $org->chatbots()->whereKey((string) $request->route('chatbot'))->firstOrFail();
         $data = $request->validate(['message' => ['required', 'string', 'max:2000'], 'request_id' => ['required', 'uuid']]);
         try {
             $result = $service->complete($org, $bot->id, '', 'preview.'.$request->user()->id.'.'.$data['request_id'],

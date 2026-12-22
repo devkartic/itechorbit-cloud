@@ -41,3 +41,26 @@ Several migrations deliberately reject destructive `down()` operations. Routine 
 ## Initialization versus customer data
 
 [database/seeders/DatabaseSeeder.php](../app/database/seeders/DatabaseSeeder.php) calls essential defaults only. [database/seeders/CloudInitializationSeeder.php](../app/database/seeders/CloudInitializationSeeder.php) adds environment-appropriate bootstrap accounts. Organizations, websites, purchases, transactions, knowledge and conversations are created through normal workflows, not required demo seeds. See [initialization](08-development-and-deployment.md#initialization).
+
+
+## Temporary visitor queue storage
+
+`pro_ac_visitor_chat_requests` stores session-scoped idempotent visitor requests, encrypted questions/results, status, generation attempt, expiry and timestamps. Its unique `(widget_session_id, request_key)` identity prevents duplicate submissions. The existing session/organization identifiers are indexed; retention migration `2026_12_23_000001_index_visitor_request_retention` adds `(updated_at, id)` for indexed 500-row age batches. These identifiers are logical associations in this table, not new foreign-key constraints.
+
+```mermaid
+erDiagram
+    pro_ac_widget_sessions ||--o{ pro_ac_visitor_chat_requests : "logical session association"
+    pro_ac_visitor_chat_requests {
+        char id PK
+        char organization_id
+        char chatbot_id
+        char widget_session_id
+        string request_key "unique with session"
+        text question "encrypted"
+        text result "encrypted nullable"
+        string status
+        int generation_attempt
+        timestamp expires_at
+        timestamp updated_at "retention index with id"
+    }
+```

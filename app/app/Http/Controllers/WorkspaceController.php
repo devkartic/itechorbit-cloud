@@ -13,6 +13,7 @@ use App\Services\AssistantSetup;
 use App\Services\Audit;
 use App\Services\ProductWebsite;
 use App\Services\Subscriptions;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,11 @@ class WorkspaceController extends Controller
         $manage = Gate::allows('manage', $tenant);
         $members = Gate::allows('members', $tenant);
 
+        $memberRows = $members ? $tenant->users()->get(['users.id', 'users.name', 'users.email']) : collect();
+        if ($memberRows->isNotEmpty()) {
+            (new Collection($memberRows->map(fn ($user) => $user->getRelation('pivot'))->all()))->load('role');
+        }
+
         return Inertia::render('OrganizationWorkspace', [
             'organization' => $tenant->only('id', 'name'), 'canManage' => $manage, 'canManageMembers' => $members,
             'resourcePermissions' => collect(['websites', 'chatbots', 'knowledge', 'keys', 'subscriptions'])->mapWithKeys(fn ($ability): array => [$ability => Gate::allows($ability, $tenant)])->all(),
@@ -56,9 +62,9 @@ class WorkspaceController extends Controller
             'crawlingEnabled' => (bool) config('ai.crawling_enabled'),
             'chatbots' => $tenant->chatbots()->when($site, fn ($q) => $q->where('website_id', $site->id))->orderBy('created_at')->with('website')->get(['id', 'website_id', 'public_id', 'name', 'status', 'welcome_message', 'brand_color', 'support_url'])->map(fn ($bot) => [...$bot->toArray(), 'name' => $bot->displayName()]),
             'apiKeys' => Gate::allows('keys', $tenant) ? $tenant->apiKeys()->when($site, fn ($q) => $q->where('website_id', $site->id))->latest()->get(['id', 'name', 'expires_at', 'last_used_at', 'revoked_at']) : [],
-            'members' => $members ? $tenant->users()->get(['users.id', 'users.name', 'users.email'])->map(fn ($user): array => [
+            'members' => $memberRows->map(fn ($user): array => [
                 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->getRelation('pivot')->role->name,
-            ]) : [],
+            ]),
         ]);
     }
 

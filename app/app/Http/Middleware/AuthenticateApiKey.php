@@ -62,13 +62,16 @@ class AuthenticateApiKey
             return response()->json(['error' => ['code' => 'api_access_disabled', 'message' => 'API access is disabled for this subscription.']], 403);
         }
         foreach (['api-key:'.$key->id => 60, 'api-organization:'.$organization->id => 120] as $bucket => $limit) {
-            if (RateLimiter::tooManyAttempts($bucket, $limit)) {
+            // Compare the incremented count so concurrent requests cannot share the last slot.
+            if (RateLimiter::hit($bucket, 60) > $limit) {
                 return response()->json(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Too many API requests.']], 429)
                     ->header('Retry-After', (string) RateLimiter::availableIn($bucket));
             }
-            RateLimiter::hit($bucket, 60);
         }
-        $key->update(['last_used_at' => now()]);
+        // Bound writes on busy keys while retaining an approximate activity timestamp.
+        ApiKey::whereKey($key->id)
+            ->where(fn ($query) => $query->whereNull('last_used_at')->orWhere('last_used_at', '<=', now()->subMinute()))
+            ->update(['last_used_at' => now()]);
         // Never accept organization/user context from client headers or query parameters.
         $request->attributes->set('api.organization', $organization);
         $request->attributes->set('api.subscription', $subscription);

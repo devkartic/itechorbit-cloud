@@ -1,5 +1,7 @@
 # Known issues and qualification gaps
 
+Current source validation (23 December 2026): PHPStan passes with zero findings; Composer and npm audits report zero known advisories after compatible updates. Earlier counts below are historical snapshots. See [improvement verification](production-readiness-review.md) for scope and remaining qualification.
+
 Verified against source on 17 November 2026. “Unavailable” is intentional fail-closed behavior; “unverified” does not prove a defect. This task reviewed code/schema/docs and validated documentation; it did not rerun the complete application test suite or certify production.
 
 | Area                        | Status and impact                                                                                                                                                                                                    | Evidence / next step                                                                                                                                                                                                                                                   |
@@ -35,3 +37,31 @@ Production still serializes generation, and diagnostics have shown provider fail
 A manual laptop/mobile report of “fetch failed” was not reproduced to a confirmed root cause. The homepage GET policy allowed the Cloud origin; a restrictive HEAD response was not evidence of the browser's effective page policy. The recovery patch passed four desktop/mobile tests with simulated network interruptions, and the deployed asset hash matched the local build. Actual device/browser failures still need the failed request, timing and browser Console/Network evidence.
 
 See the [visitor queue runbook](visitor-chat-queue.md) for exact limits, production observations and validation scope. Static analysis also remains failing (225 reported application errors during this work).
+
+
+## P1 reliability improvements — 23 December 2026
+
+- Static analysis initially reproduced 225 findings. Schema-backed ULID property declarations on `Chatbot` reduce the current count to 163 without suppressions; analysis still fails and remaining findings require review.
+- API-key and organization admission compare the incremented cache count with the existing 60/120 request limits. This closes the separate check/increment admission window with an atomic-counter backend such as Redis. Requests rejected at a full bucket now increment that bucket; error shape and retry headers remain unchanged. Admission remains after entitlement checks to preserve existing authorization/error precedence.
+- Hourly visitor retention uses `cloud:prune-visitor-requests`, selecting at most 500 IDs per batch and rechecking the original one-hour `updated_at` cutoff before deletion. Migration `2026_12_23_000001_index_visitor_request_retention` adds `(updated_at, id)` for this query. The command continues until the stale backlog is drained; each delete is bounded, rather than the total run duration.
+- Apply the additive index through the normal reviewed migration process before relying on indexed cleanup at scale. No production migration or deployment was performed in this improvement task.
+
+Dependency baseline: `composer audit --locked` reported 116 advisories across 19 packages on 23 December 2026. These are registry-reported matches, not confirmed exploitability findings; runtime/dev classification and compatible remediation remain pending. No dependencies were upgraded.
+
+Validation for this increment: isolated MariaDB suite passed **568 tests / 6,377 assertions**, including the new retention batch/cutoff regression; the disposable account was locked afterward. Changed-file Pint, TypeScript checking, and `git diff --check` passed. PHPStan remains failing at **163 findings** (225 before this increment). Browser/device and Redis concurrency load tests were not run; the sequential API throttle regression is included in the passing suite.
+
+
+## P1 follow-up — dependency triage and model contracts
+
+See [dependency security triage](dependency-security-triage.md) for the 19-package runtime/development classification, remediation order and high-severity upstream references. No packages were upgraded.
+
+Schema-backed model property declarations for WebsiteSync, KnowledgeSource, KnowledgeRevision, ChatCompletion and WidgetSession reduce PHPStan findings from 163 to **37** (225 before P1 work). These declarations describe existing ULID fields, columns and casts; they introduce no runtime or database changes. Remaining errors include visitor-request cast inference, controller iterable/union typing, and additional chatbot/chunk properties. Analysis still fails; no baseline suppressions were added.
+
+Validation for this follow-up: changed-model Pint and `git diff --check` pass; full PHPStan completed with 37 findings. The prior 568-test MariaDB pass applies to the preceding runtime increment. Tests were not rerun for this annotations/documentation-only follow-up. No commit, push, migration or deployment was performed.
+
+
+## Final implementation verification — 23 December 2026
+
+PHPStan now passes with **zero errors**, replacing the earlier 225/163/37-finding snapshots. Composer/npm audits report zero known advisories after compatible dependency updates. Full Pint, Composer strict validation, TypeScript, asset builds and diff checks pass. The full guarded MariaDB suite passed **568 tests / 6,377 assertions**; final targeted regressions passed **4 tests / 19 assertions** after correcting timestamp fixture precision. Six desktop/mobile browser tests and the two-width feedback/navigation check pass. Redis concurrent-counter verification passes; production load and live-provider capacity are not established by these checks.
+
+See [the complete review record](production-readiness-review.md) for implementation scope, the intermediate fixture failure, deliberately preserved selector contracts and remaining operational qualifications. No production deployment or migration was performed.

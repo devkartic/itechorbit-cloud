@@ -6,6 +6,15 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property string $name
+ * @property string $public_id
+ * @property int $requires_admin_approval
+ * @property string|null $admin_approved_at
+ * @property string $id
+ * @property string $organization_id
+ * @property string $website_id
+ */
 class Chatbot extends Model
 {
     use HasUlids;

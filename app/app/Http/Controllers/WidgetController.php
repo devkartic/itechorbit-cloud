@@ -149,17 +149,23 @@ class WidgetController extends Controller
         }
     }
 
+    /** @param array<string, mixed> $result */
     private function answerResponse(Organization $tenant, WidgetSession $session, array $result): JsonResponse
     {
         // Never return private dashboard URLs or organization identifiers to embeds.
         $sources = [];
+        $records = KnowledgeSource::where('organization_id', $tenant->id)->where('chatbot_id', $session->chatbot_id)
+            ->whereIn('id', array_column($result['itechorbit']['sources'], 'source_id'))
+            ->where('kind', 'website')->where('enabled', true)->get()->keyBy('id');
+        $site = null;
+        if ($records->isNotEmpty()) {
+            $bot = $tenant->chatbots()->whereKey($session->chatbot_id)->firstOrFail();
+            $site = $tenant->websites()->whereKey($bot->website_id)->firstOrFail();
+        }
         foreach ($result['itechorbit']['sources'] as $source) {
             $entry = ['title' => $source['title']];
-            $record = KnowledgeSource::where('organization_id', $tenant->id)->where('chatbot_id', $session->chatbot_id)
-                ->whereKey($source['source_id'])->where('kind', 'website')->where('enabled', true)->first();
-            if ($record && is_string($record->canonical_url)) {
-                $bot = $tenant->chatbots()->whereKey($session->chatbot_id)->firstOrFail();
-                $site = $tenant->websites()->whereKey($bot->website_id)->firstOrFail();
+            $record = $records->get($source['source_id']);
+            if ($record && $site && is_string($record->canonical_url)) {
                 $url = app(WebsiteKnowledge::class)->reference($site, $record);
                 if ($url !== null) {
                     $entry['url'] = $url;

@@ -5,6 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property string $id
+ * @property string $organization_id
+ * @property string $chatbot_id
+ * @property string $origin
+ */
 class WidgetSession extends Model
 {
     use HasUlids;

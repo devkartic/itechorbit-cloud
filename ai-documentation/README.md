@@ -89,3 +89,5 @@ Other updated navigation, specialist, operational or historical-context document
 - [docs/production-deployment.md](../../../docs/production-deployment.md)
 
 The former project guide's dated measurements remain in its snapshot. Specialized transport, website-claim and deployment procedures remain linked rather than being silently deleted. See [Known issues](10-known-issues.md) for unavailable integrations and remaining technical qualification.
+
+Current review: [production readiness improvements and verification](production-readiness-review.md), [dependency security triage](dependency-security-triage.md).
