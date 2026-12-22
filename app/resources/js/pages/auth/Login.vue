@@ -16,7 +16,7 @@ const submit = () => form.post('/login', { onFinish: () => form.reset('password'
   <PageNotice v-if="page.props.flash.status" class="notice" role="status">{{
     page.props.flash.status
   }}</PageNotice>
-  <form @submit.prevent="submit">
+  <form novalidate @submit.prevent="submit">
     <InputField
       id="email"
       v-model="form.email"

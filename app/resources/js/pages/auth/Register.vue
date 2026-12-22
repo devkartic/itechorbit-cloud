@@ -11,7 +11,7 @@ const submit = () =>
   <p class="eyebrow">ROOM FOR YOUR NEXT IDEA</p>
   <h2>Build what’s next.</h2>
   <p class="auth-description">Create your independent iTechOrbit Cloud account.</p>
-  <form @submit.prevent="submit">
+  <form novalidate @submit.prevent="submit">
     <InputField
       id="name"
       v-model="form.name"
