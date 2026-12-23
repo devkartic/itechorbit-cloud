@@ -1,5 +1,7 @@
 # Visitor chat on a small VPS
 
+See [model runtime settings](model-runtime.md) for the current CPU allocation, model configuration and measured latency.
+
 The website widget supports an asynchronous Redis `chat` queue. Keep one `chat-worker` replica and Ollama parallelism at one on a 4-core, 8 GB CPU VPS. Existing API and studio clients retain their synchronous contract.
 
 ## Deployment
